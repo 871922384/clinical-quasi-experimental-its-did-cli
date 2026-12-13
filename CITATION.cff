@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "clinical-its-did: clinical quasi-experimental evaluation with ITS, CITS, DiD and event studies"
+version: 1.0.0
+date-released: 2026-12-13
+license: MIT
+url: "https://github.com/871922384/clinical-quasi-experimental-its-did-cli"
+repository-code: "https://github.com/871922384/clinical-quasi-experimental-its-did-cli"
+keywords:
+  - interrupted time series
+  - difference-in-differences
+  - event study
+  - quasi-experimental
+  - health services research
+  - antimicrobial stewardship
+authors:
+  - name: "Jikeyan Research"
+    website: "https://jikeyan.cn/en/tools/"

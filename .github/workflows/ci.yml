@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  gallery:
+    name: gallery
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: python -m pip install .
+      - name: Regenerate gallery and require a clean diff
+        run: |
+          bash scripts/build_gallery.sh
+          git diff --exit-code -- gallery
+
+  wheel:
+    name: wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+      - name: Install into a fresh virtual environment
+        run: |
+          python -m venv .venv-smoke
+          .venv-smoke/bin/python -m pip install --upgrade pip
+          .venv-smoke/bin/pip install dist/*.whl
+          .venv-smoke/bin/pip check
+      - name: CLI smoke assertions
+        run: |
+          .venv-smoke/bin/clinical-its-did --version | grep -q "1.0.0"
+          .venv-smoke/bin/clinical-its-did engines --json > /tmp/engines.json
+          .venv-smoke/bin/clinical-its-did its \
+            --input examples/its_hand_hygiene_monthly.csv --post post --json > /tmp/its.json
+          .venv-smoke/bin/clinical-its-did did \
+            --input examples/did_readmission_panel.csv --event-study --json > /tmp/did.json
+          .venv-smoke/bin/clinical-its-did plot-its \
+            --input examples/its_hand_hygiene_monthly.csv --post post --se ar1-gls \
+            --output /tmp/its.svg
+          .venv-smoke/bin/clinical-its-did plot-event-study \
+            --input examples/did_readmission_panel.csv --output /tmp/event.svg
+          python - <<'PY'
+          import json
+          import xml.etree.ElementTree as ET
+
+          engines = json.load(open("/tmp/engines.json"))
+          assert engines["version"] == "1.0.0"
+          names = {e["name"] for e in engines["engines"]}
+          assert {"its", "cits", "did", "plot-its", "plot-event-study"} <= names
+
+          its = json.load(open("/tmp/its.json"))
+          assert its["engine"] == "its"
+          assert its["n_observations"] == 48
+          assert its["intervention_time"] == 25
+          post = next(c for c in its["coefficients"] if c["term"] == "post")
+          assert abs(post["estimate"] - 3.55315695652175) < 1e-9
+          assert abs(post["std_error"] - 0.988069844717579) < 1e-9
+          assert abs(its["autocorrelation"]["durbin_watson"] - 0.600604298786762) < 1e-9
+          assert len(its["effects"]["horizons"]) == 3
+
+          did = json.load(open("/tmp/did.json"))
+          assert did["engine"] == "did"
+          assert abs(did["att"]["estimate"] - (-1.6806)) < 5e-4
+          assert did["event_study"]["pre_trend_test"]["df_num"] == 4
+          assert len(did["event_study"]["coefficients"]) == 9
+
+          for path in ("/tmp/its.svg", "/tmp/event.svg"):
+              root = ET.parse(path).getroot()
+              assert root.tag.endswith("svg")
+              assert root.get("viewBox") == "0 0 960 560"
+          print("wheel smoke assertions passed")
+          PY
+
+  r-crosscheck:
+    name: R cross-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.6.1"
+          use-public-rspm: true
+      - name: Install jsonlite (binary from Posit Package Manager)
+        run: Rscript -e 'install.packages("jsonlite")'
+      - name: Generate R 4.6.1 reference values
+        run: Rscript examples/r_cross_check.R --emit tests/r_reference_its_did.json
+      - name: Install package
+        run: python -m pip install .
+      - name: Run R cross-check tests
+        run: python -m unittest tests.test_r_crosscheck -v
+      - name: Execute generated R scripts
+        run: |
+          clinical-its-did its --input examples/its_hand_hygiene_monthly.csv \
+            --post post --se ols --r-code > /tmp/its_ols.R
+          clinical-its-did its --input examples/its_hand_hygiene_monthly.csv \
+            --post post --se newey-west --r-code > /tmp/its_nw.R
+          clinical-its-did its --input examples/its_hand_hygiene_monthly.csv \
+            --post post --se ar1-gls --r-code > /tmp/its_gls.R
+          clinical-its-did cits --input examples/cits_amr_stewardship.csv \
+            --post post --r-code > /tmp/cits.R
+          clinical-its-did did --input examples/did_readmission_panel.csv \
+            --event-study --r-code > /tmp/did.R
+          for script in /tmp/its_ols.R /tmp/its_nw.R /tmp/its_gls.R /tmp/cits.R /tmp/did.R; do
+            echo "running $script"
+            Rscript "$script"
+          done

@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clinical-its-did-cli"
+version = "1.0.0"
+description = "Zero-dependency clinical quasi-experimental evaluation: ITS, controlled ITS, DiD and event studies"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jikeyan Research" }]
+keywords = [
+    "interrupted-time-series",
+    "difference-in-differences",
+    "event-study",
+    "quasi-experimental",
+    "health-services-research",
+    "antimicrobial-stewardship",
+    "quality-improvement",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Healthcare Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.scripts]
+clinical-its-did = "clinical_its_did_cli.cli:main"
+
+[project.urls]
+Homepage = "https://jikeyan.cn/en/tools/"
+Documentation = "https://jikeyan.cn/en/tools/"
+Repository = "https://github.com/871922384/clinical-quasi-experimental-its-did-cli"
+Mesh = "https://global.jikeyan.cn/en/mesh/"
+Downloads = "https://jikeyan.cn/download/"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+clinical_its_did_cli = ["py.typed"]
